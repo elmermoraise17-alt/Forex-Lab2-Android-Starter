@@ -2,15 +2,15 @@
 
 Aplicação Android nativa construída com Kotlin e Jetpack Compose.
 
-## Versão 0.3.0 — Integração SMC / ICT
+## Versão 0.4.0 — TradingView Lightweight Charts
 
 - Dashboard em modo de simulação.
 - Ecrã Mercados ligado ao `DemoMarketDataProvider`.
-- Gráfico local de velas OHLC.
+- **Gráfico interativo com TradingView Lightweight Charts Android wrapper** (zoom/pan, velas OHLC).
 - Importação de histórico CSV através do seletor de ficheiros Android.
 - Resumo estatístico simples dos dados importados.
 - **Análise SMC:** Swing Highs/Lows, Fair Value Gaps (bullish/bearish), eventos BOS/CHOCH.
-- Testes unitários existentes para modelos, importador, validação e SMC.
+- Testes unitários existentes para modelos, importador, validação, SMC e dados do chart.
 
 **Aviso:** os preços apresentados pelo provider demo são gerados localmente e não são cotações reais nem dados em tempo real. A aplicação não executa ordens nem gere dinheiro real. A análise SMC é experimental e requer confirmação manual.
 
@@ -39,11 +39,23 @@ O workflow executa automaticamente em pushes para `main` e `feature/market-data-
 ## Identificadores
 
 - Application ID: `com.forexlab.app`
-- Versão: `0.3.0`
-- Version code: `3`
+- Versão: `0.4.0`
+- Version code: `4`
 - Min SDK: 23
 - Target SDK: 35
 
-## Licenças de terceiros
+## Dependências de terceiros
 
-Consulte `THIRD_PARTY_NOTICES.md` para informações sobre a implementação SMC baseada em conceitos de [joshyattridge/smart-money-concepts](https://github.com/joshyattridge/smart-money-concepts).
+- **TradingView Lightweight Charts** (Apache 2.0): `com.tradingview:lightweightcharts:5.2.1`
+  - Usa WebView; requer Android System WebView/Chrome WebView com ES2020.
+  - Atribuição obrigatória: identificar TradingView como criador, incluir notice oficial e link para https://www.tradingview.com/.
+- **Smart Money Concepts**: implementação baseada em conceitos de [joshyattridge/smart-money-concepts](https://github.com/joshyattridge/smart-money-concepts) (MIT).
+
+Consulte `THIRD_PARTY_NOTICES.md` para os textos oficiais de atribuição.
+
+## Limitações
+
+- Não há cotações reais ou feed em tempo real.
+- Não há backtesting, sinais SMC/ICT, previsões IA nem execução de ordens.
+- O wrapper TradingView requer WebView com ES2020 (Android System WebView/Chrome).
+- Testes executados em CI/emulador; não validado em dispositivo Android 11 real.

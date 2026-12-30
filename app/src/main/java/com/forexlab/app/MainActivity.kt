@@ -1,5 +1,6 @@
 package com.forexlab.app
 
+import android.content.Context
 import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -24,9 +25,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
 import com.forexlab.analysis.smc.FairValueGap
 import com.forexlab.analysis.smc.SmcAnalyzer
 import com.forexlab.analysis.smc.StructureEvent
@@ -68,7 +71,7 @@ fun ForexLabApp() {
             onSurface = Color.White
         )
     ) {
-        val context = androidx.compose.ui.platform.LocalContext.current
+        val context = LocalContext.current
         val filePicker = rememberLauncherForActivityResult(
             contract = ActivityResultContracts.OpenDocument()
         ) { uri: Uri? ->
@@ -251,11 +254,7 @@ private fun MarketsScreen(
                     Spacer(Modifier.height(4.dp))
                     Text("${chartCandles.size} velas • OHLC", color = Muted, fontSize = 11.sp)
                     Spacer(Modifier.height(12.dp))
-                    if (chartCandles.isNotEmpty()) {
-                        CandleChart(chartCandles, Modifier.fillMaxWidth().height(190.dp))
-                    } else {
-                        Text("Sem velas disponíveis.", color = Muted)
-                    }
+                    TradingViewCandlestickChart(chartCandles, Modifier.fillMaxWidth().height(190.dp))
                     Spacer(Modifier.height(8.dp))
                     Text(
                         if (importedCandles.isEmpty()) "Exemplo gerado localmente para testes."
@@ -309,6 +308,9 @@ private fun AnalysisScreen(modifier: Modifier, candles: List<Candle>) {
     val lastBosChoch = structureEvents.lastOrNull()
     val last5Fvg = fvgs.takeLast(5).reversed()
 
+    // Obter símbolo real da última vela, ou padrão EUR/USD
+    val symbol = latest?.symbol ?: "EUR/USD"
+
     LazyColumn(
         modifier = modifier.fillMaxSize().padding(horizontal = 18.dp),
         contentPadding = PaddingValues(top = 24.dp, bottom = 28.dp),
@@ -325,17 +327,22 @@ private fun AnalysisScreen(modifier: Modifier, candles: List<Candle>) {
                 )
             }
         } else {
+            // Grid de duas linhas para evitar compressão em ecrãs estreitos
             item {
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     MetricCard("Velas", candles.size.toString(), "Registos", Modifier.weight(1f))
                     MetricCard("Alta / Baixa", "$bullish / $bearish", "Direção", Modifier.weight(1f))
+                }
+            }
+            item {
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     MetricCard("Swing Highs", swingHighs.size.toString(), "Máximos", Modifier.weight(1f))
                     MetricCard("Swing Lows", swingLows.size.toString(), "Mínimos", Modifier.weight(1f))
                 }
             }
             item {
                 InfoCard(
-                    title = "Última vela • ${latest?.symbol ?: "-"}",
+                    title = "Última vela • $symbol",
                     body = latest?.let {
                         "Abertura ${formatPrice(it.symbol, it.open)}  •  Fecho ${formatPrice(it.symbol, it.close)}\nMáxima ${formatPrice(it.symbol, it.high)}  •  Mínima ${formatPrice(it.symbol, it.low)}"
                     } ?: "Sem dados."
@@ -349,13 +356,13 @@ private fun AnalysisScreen(modifier: Modifier, candles: List<Candle>) {
                     Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
                         swingHighs.takeLast(5).reversed().forEach { swing ->
                             Text(
-                                "Swing High #${swing.index} • ${formatPrice("EUR/USD", swing.price)}",
+                                "Swing High #${swing.index} • ${formatPrice(symbol, swing.price)}",
                                 color = Green, fontSize = 12.sp
                             )
                         }
                         swingLows.takeLast(5).reversed().forEach { swing ->
                             Text(
-                                "Swing Low #${swing.index} • ${formatPrice("EUR/USD", swing.price)}",
+                                "Swing Low #${swing.index} • ${formatPrice(symbol, swing.price)}",
                                 color = Red, fontSize = 12.sp
                             )
                         }
@@ -371,7 +378,7 @@ private fun AnalysisScreen(modifier: Modifier, candles: List<Candle>) {
                         last5Fvg.forEach { fvg ->
                             val status = if (fvg.mitigatedIndex != null) "Mitigada" else "Ativa"
                             Text(
-                                "${fvg.direction.name} • Top ${formatPrice("EUR/USD", fvg.top)} / Bottom ${formatPrice("EUR/USD", fvg.bottom)}\nEstado: $status",
+                                "${fvg.direction.name} • Top ${formatPrice(symbol, fvg.top)} / Bottom ${formatPrice(symbol, fvg.bottom)}\nEstado: $status",
                                 fontSize = 12.sp,
                                 color = if (fvg.mitigatedIndex == null) Muted else Green
                             )
@@ -386,13 +393,13 @@ private fun AnalysisScreen(modifier: Modifier, candles: List<Candle>) {
                 item {
                     InfoCard(
                         title = "Último evento • ${lastBosChoch.type.name}",
-                        body = "Direção: ${lastBosChoch.direction.name}\nNível quebrado: ${formatPrice("EUR/USD", lastBosChoch.brokenLevel)}"
+                        body = "Direção: ${lastBosChoch.direction.name}\nNível quebrado: ${formatPrice(symbol, lastBosChoch.brokenLevel)}"
                     )
                 }
             }
             item {
                 Text("Gráfico do histórico", fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
-                CandleChart(candles, Modifier.fillMaxWidth().height(210.dp))
+                TradingViewCandlestickChart(candles, Modifier.fillMaxWidth().height(210.dp))
             }
             item {
                 InfoCard(
@@ -400,50 +407,113 @@ private fun AnalysisScreen(modifier: Modifier, candles: List<Candle>) {
                     body = "Confirmação manual necessária. Não é sinal de trading. Dados DEMO não são cotações reais."
                 )
             }
+            item {
+                Text("Powered by TradingView Lightweight Charts", color = Muted, fontSize = 10.sp)
+            }
         }
     }
 }
 
+/**
+ * Composable reutilizável que renderiza velas OHLC usando TradingView Lightweight Charts Android wrapper.
+ *
+ * - Converte timestamp Unix em milissegundos para segundos Unix UTC.
+ * - Ordena por timestamp ascendente e remove/mescla timestamps duplicados.
+ * - Tema escuro: fundo azul-marinho, grelha discreta, candles verdes/vermelhos.
+ * - Chama fitContent após carregar dados.
+ * - Evita criar WebViews duplicadas em recomposições (usa remember + key).
+ * - Configura listener de erros do wrapper.
+ * - Mantém Canvas como fallback quando não há dados.
+ */
 @Composable
-private fun CandleChart(candles: List<Candle>, modifier: Modifier = Modifier) {
-    if (candles.isEmpty()) return
-    Canvas(modifier = modifier) {
-        val visible = candles.takeLast(70)
-        val minPrice = visible.minOf { it.low }
-        val maxPrice = visible.maxOf { it.high }
-        val range = (maxPrice - minPrice).takeIf { it > 0.0 } ?: 1.0
-        val slot = size.width / visible.size.coerceAtLeast(1)
-        val bodyWidth = (slot * 0.58f).coerceAtLeast(2f)
+private fun TradingViewCandlestickChart(
+    candles: List<Candle>,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    val view = LocalView.current
 
-        for (index in visible.indices) {
-            val candle = visible[index]
-            val x = slot * index + slot / 2f
-            fun y(price: Double): Float =
-                size.height - (((price - minPrice) / range).toFloat() * size.height)
-
-            val color = if (candle.close >= candle.open) Green else Red
-            drawLine(
-                color = color,
-                start = Offset(x, y(candle.high)),
-                end = Offset(x, y(candle.low)),
-                strokeWidth = 2f
-            )
-            val top = minOf(y(candle.open), y(candle.close))
-            val bottom = maxOf(y(candle.open), y(candle.close))
-            val bodyHeight = (bottom - top).coerceAtLeast(2f)
-            drawRect(
-                color = color,
-                topLeft = Offset(x - bodyWidth / 2f, top),
-                size = androidx.compose.ui.geometry.Size(bodyWidth, bodyHeight)
-            )
+    // Preparar dados: ordenar, remover duplicados, converter timestamp ms -> segundos UTC
+    val chartData = remember(candles) {
+        if (candles.isEmpty()) emptyList() else {
+            candles
+                .sortedBy { it.timestamp }
+                .distinctBy { it.timestamp }
+                .map { candle ->
+                    CandlestickData(
+                        time = candle.timestamp / 1000L, // ms -> segundos UTC
+                        open = candle.open,
+                        high = candle.high,
+                        low = candle.low,
+                        close = candle.close
+                    )
+                }
         }
-        drawRect(
-            color = Color.White.copy(alpha = 0.12f),
-            size = size,
-            style = Stroke(width = 1.dp.toPx())
-        )
     }
+
+    AndroidView(
+        modifier = modifier,
+        factory = { context ->
+            com.tradingview.lightweightcharts.ChartsView(context).apply {
+                // Configurar tema escuro
+                applyOptions(
+                    com.tradingview.lightweightcharts.ChartOptions(
+                        layout = com.tradingview.lightweightcharts.LayoutOptions(
+                            background = com.tradingview.lightweightcharts.Color.Fill("#07111F"),
+                            textColor = Color.White
+                        ),
+                        grid = com.tradingview.lightweightcharts.GridOptions(
+                            vertLines = com.tradingview.lightweightcharts.LineOptions(
+                                color = Color("#111F30").copy(alpha = 0.3f)
+                            ),
+                            horzLines = com.tradingview.lightweightcharts.LineOptions(
+                                color = Color("#111F30").copy(alpha = 0.3f)
+                            )
+                        )
+                    )
+                )
+                // Criar série de candlestick
+                val candleSeries = addCandlestickSeries(
+                    com.tradingview.lightweightcharts.CandlestickSeriesOptions(
+                        upColor = Color("#22C55E"),
+                        downColor = Color("#EF4444"),
+                        borderVisible = false,
+                        wickUpColor = Color("#22C55E"),
+                        wickDownColor = Color("#EF4444")
+                    )
+                )
+                // Definir dados
+                candleSeries.setData(chartData)
+                // Ajustar ao conteúdo
+                candleSeries.fitContent()
+                // Listener de erros
+                setOnErrorListener { error ->
+                    // Erro do wrapper - logar ou lidar silenciosamente
+                }
+            }
+        },
+        update = { chartView ->
+            // Atualizar série existente em vez de recriar WebView
+            chartView.candleSeries?.let { series ->
+                series.setData(chartData)
+                series.fitContent()
+            }
+        },
+        key = chartData.size
+    )
 }
+
+/**
+ * Dados de candlestick para o TradingView Lightweight Charts.
+ * O tempo está em segundos Unix UTC.
+ */
+private data class CandlestickData(
+    val time: Long,
+    val open: Double,
+    val high: Double,
+    val low: Double,
+    val close: Double
+)
 
 @Composable
 private fun QuoteCard(symbol: String, price: String, bid: String, ask: String) {

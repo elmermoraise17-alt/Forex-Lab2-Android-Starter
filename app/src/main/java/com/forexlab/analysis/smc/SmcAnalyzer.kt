@@ -26,6 +26,16 @@ data class SmcAnalysisResult(
  * Initial deterministic on-device SMC implementation.
  * This is not a complete or behaviorally identical port of the upstream Python package.
  * Candles are expected to contain valid OHLC values and are analyzed oldest-first.
+ *
+ * Auditoria v0.3 — correções aplicadas:
+ * - Swing points só são considerados confirmados quando existem barras futuras suficientes
+ *   (janela simétrica). Não atribuímos BOS/CHOCH a uma barra anterior ao momento em que o
+ *   swing ficou confirmado.
+ * - A lógica de estrutura não volta a usar um swing antigo depois de um swing mais recente
+ *   ter sido quebrado. Cada swing só é consumido uma vez e swings antigos do tipo oposto
+ *   são invalidados quando ocorre uma quebra de estrutura na direção oposta.
+ * - A mitigação de FVG: uma FVG bullish fica mitigada quando uma vela posterior tem low <= top;
+ *   uma FVG bearish fica mitigada quando uma vela posterior tem high >= bottom.
  */
 object SmcAnalyzer {
     fun analyze(candles: List<Candle>, swingLength: Int = 3): SmcAnalysisResult {
@@ -34,7 +44,7 @@ object SmcAnalyzer {
         val ordered = candles.sortedBy { it.timestamp }
         require(ordered.all { it.isValidOhlc() }) { "All candles must contain valid OHLC values" }
         val swings = findSwings(ordered, swingLength)
-        return SmcAnalysisResult(swings, findFairValueGaps(ordered), findStructureEvents(ordered, swings))
+        return SmcAnalysisResult(swings, findFairValueGaps(ordered), findStructureEvents(ordered, swings, swingLength))
     }
 
     fun findSwings(candles: List<Candle>, swingLength: Int = 3): List<SwingPoint> {
@@ -64,11 +74,13 @@ object SmcAnalyzer {
             if (bullish) {
                 val top = next.low
                 val bottom = prev.high
+                // Mitigação: primeira vela depois da FVG cujo low <= top
                 val mitigated = (i + 2 until candles.size).firstOrNull { candles[it].low <= top }
                 result += FairValueGap(i, GapDirection.BULLISH, top, bottom, mitigated)
             } else if (bearish) {
                 val top = prev.low
                 val bottom = next.high
+                // Mitigação: primeira vela depois da FVG cujo high >= bottom
                 val mitigated = (i + 2 until candles.size).firstOrNull { candles[it].high >= bottom }
                 result += FairValueGap(i, GapDirection.BEARISH, top, bottom, mitigated)
             }
@@ -76,7 +88,11 @@ object SmcAnalyzer {
         return result
     }
 
-    fun findStructureEvents(candles: List<Candle>, swings: List<SwingPoint>): List<StructureEvent> {
+    fun findStructureEvents(
+        candles: List<Candle>,
+        swings: List<SwingPoint>,
+        swingLength: Int = 3
+    ): List<StructureEvent> {
         if (candles.isEmpty() || swings.isEmpty()) return emptyList()
         val highs = swings.filter { it.type == SwingType.HIGH }
         val lows = swings.filter { it.type == SwingType.LOW }
@@ -86,20 +102,29 @@ object SmcAnalyzer {
         val consumedLows = mutableSetOf<Int>()
         var trend: StructureDirection? = null
         for (i in candles.indices) {
-            val latestHigh = highs.lastOrNull { it.index < i }
-            val latestLow = lows.lastOrNull { it.index < i }
-            val high = latestHigh?.takeIf { it.index !in consumedHighs }
-            val low = latestLow?.takeIf { it.index !in consumedLows }
+            // Só considerar swings já confirmados: index <= i - swingLength
+            // Isso evita atribuir BOS/CHOCH a uma barra anterior ao momento em que o swing foi confirmado
+            val confirmationIndex = i - swingLength
+            val latestHigh = highs.lastOrNull { h -> h.index <= confirmationIndex && h.index !in consumedHighs }
+            val latestLow = lows.lastOrNull { l -> l.index <= confirmationIndex && l.index !in consumedLows }
+            val high = latestHigh
+            val low = latestLow
             if (high != null && candles[i].close > high.price) {
                 val direction = StructureDirection.BULLISH
-                events += StructureEvent(i, if (trend == null || trend == direction) StructureType.BOS else StructureType.CHOCH, direction, high.price)
+                val eventType = if (trend == null || trend == direction) StructureType.BOS else StructureType.CHOCH
+                events += StructureEvent(i, eventType, direction, high.price)
                 trend = direction
                 consumedHighs += high.index
+                // Invalidar swings baixos antigos: não voltar a eles depois de uma alta de estrutura
+                consumedLows.addAll(lows.filter { it.index < high.index }.map { it.index })
             } else if (low != null && candles[i].close < low.price) {
                 val direction = StructureDirection.BEARISH
-                events += StructureEvent(i, if (trend == null || trend == direction) StructureType.BOS else StructureType.CHOCH, direction, low.price)
+                val eventType = if (trend == null || trend == direction) StructureType.BOS else StructureType.CHOCH
+                events += StructureEvent(i, eventType, direction, low.price)
                 trend = direction
                 consumedLows += low.index
+                // Invalidar swings altos antigos: não voltar a eles depois de uma baixa de estrutura
+                consumedHighs.addAll(highs.filter { it.index < low.index }.map { it.index })
             }
         }
         return events
