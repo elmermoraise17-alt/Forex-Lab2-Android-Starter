@@ -463,18 +463,20 @@ private fun TradingViewCandlestickChart(
                 // Configurar tema escuro
                 api.applyOptions(
                     com.tradingview.lightweightcharts.api.options.models.ChartOptions(
-                        layout = com.tradingview.lightweightcharts.api.options.models.LayoutOptions(
-                            background = "#07111F".toIntColor(),
-                            textColor = composeColorToTradingView(Color.White)
-                        ),
-                        grid = com.tradingview.lightweightcharts.api.options.models.GridOptions(
-                            vertLines = com.tradingview.lightweightcharts.api.options.models.LineOptions(
-                                color = "#111F30".toIntColor().copy(alpha = 0.3f)
-                            ),
-                            horzLines = com.tradingview.lightweightcharts.api.options.models.LineOptions(
-                                color = "#111F30".toIntColor().copy(alpha = 0.3f)
+                        layout = com.tradingview.lightweightcharts.api.options.models.layoutOptions {
+                            background = com.tradingview.lightweightcharts.api.chart.models.color.surface.SolidColor(
+                                "#07111F".toIntColor()
                             )
-                        )
+                            textColor = composeColorToTradingView(Color.White)
+                        },
+                        grid = com.tradingview.lightweightcharts.api.options.models.gridOptions {
+                            vertLines = com.tradingview.lightweightcharts.api.options.models.gridLineOptions {
+                                color = "#111F30".toIntColor().copy(alpha = 0.3f)
+                            }
+                            horzLines = com.tradingview.lightweightcharts.api.options.models.gridLineOptions {
+                                color = "#111F30".toIntColor().copy(alpha = 0.3f)
+                            }
+                        }
                     )
                 )
                 // Criar série de candlestick (assíncrono via callback)
