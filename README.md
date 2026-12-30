@@ -2,16 +2,17 @@
 
 Aplicação Android nativa construída com Kotlin e Jetpack Compose.
 
-## Versão 0.2.0 — Motor de mercado inicial
+## Versão 0.3.0 — Integração SMC / ICT
 
 - Dashboard em modo de simulação.
 - Ecrã Mercados ligado ao `DemoMarketDataProvider`.
 - Gráfico local de velas OHLC.
 - Importação de histórico CSV através do seletor de ficheiros Android.
 - Resumo estatístico simples dos dados importados.
-- Testes unitários existentes para modelos, importador e validação.
+- **Análise SMC:** Swing Highs/Lows, Fair Value Gaps (bullish/bearish), eventos BOS/CHOCH.
+- Testes unitários existentes para modelos, importador, validação e SMC.
 
-**Aviso:** os preços apresentados pelo provider demo são gerados localmente e não são cotações reais nem dados em tempo real. A aplicação não executa ordens nem gere dinheiro real.
+**Aviso:** os preços apresentados pelo provider demo são gerados localmente e não são cotações reais nem dados em tempo real. A aplicação não executa ordens nem gere dinheiro real. A análise SMC é experimental e requer confirmação manual.
 
 ## Formato CSV
 
@@ -38,7 +39,11 @@ O workflow executa automaticamente em pushes para `main` e `feature/market-data-
 ## Identificadores
 
 - Application ID: `com.forexlab.app`
-- Versão: `0.2.0`
-- Version code: `2`
+- Versão: `0.3.0`
+- Version code: `3`
 - Min SDK: 23
 - Target SDK: 35
+
+## Licenças de terceiros
+
+Consulte `THIRD_PARTY_NOTICES.md` para informações sobre a implementação SMC baseada em conceitos de [joshyattridge/smart-money-concepts](https://github.com/joshyattridge/smart-money-concepts).

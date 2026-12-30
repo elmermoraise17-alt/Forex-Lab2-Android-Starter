@@ -27,6 +27,11 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.forexlab.analysis.smc.FairValueGap
+import com.forexlab.analysis.smc.SmcAnalyzer
+import com.forexlab.analysis.smc.StructureEvent
+import com.forexlab.analysis.smc.SwingPoint
+import com.forexlab.analysis.smc.SwingType
 import com.forexlab.marketdata.csv.CsvImportResult
 import com.forexlab.marketdata.csv.CsvMarketDataImporter
 import com.forexlab.marketdata.model.Candle
@@ -295,6 +300,14 @@ private fun AnalysisScreen(modifier: Modifier, candles: List<Candle>) {
     val latest = candles.lastOrNull()
     val bullish = candles.count { it.isBullish }
     val bearish = candles.size - bullish
+    val smc = if (candles.isEmpty()) null else remember(candles) { SmcAnalyzer.analyze(candles) }
+    val swings = smc?.swings ?: emptyList()
+    val fvgs = smc?.fairValueGaps ?: emptyList()
+    val structureEvents = smc?.structureEvents ?: emptyList()
+    val swingHighs = swings.filter { it.type == SwingType.HIGH }
+    val swingLows = swings.filter { it.type == SwingType.LOW }
+    val lastBosChoch = structureEvents.lastOrNull()
+    val last5Fvg = fvgs.takeLast(5).reversed()
 
     LazyColumn(
         modifier = modifier.fillMaxSize().padding(horizontal = 18.dp),
@@ -302,7 +315,7 @@ private fun AnalysisScreen(modifier: Modifier, candles: List<Candle>) {
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         item {
-            ScreenHeading("Análise", "Resumo estatístico do histórico carregado")
+            ScreenHeading("Análise SMC", "Resumo estatístico do histórico carregado")
         }
         if (candles.isEmpty()) {
             item {
@@ -316,6 +329,8 @@ private fun AnalysisScreen(modifier: Modifier, candles: List<Candle>) {
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     MetricCard("Velas", candles.size.toString(), "Registos", Modifier.weight(1f))
                     MetricCard("Alta / Baixa", "$bullish / $bearish", "Direção", Modifier.weight(1f))
+                    MetricCard("Swing Highs", swingHighs.size.toString(), "Máximos", Modifier.weight(1f))
+                    MetricCard("Swing Lows", swingLows.size.toString(), "Mínimos", Modifier.weight(1f))
                 }
             }
             item {
@@ -326,14 +341,63 @@ private fun AnalysisScreen(modifier: Modifier, candles: List<Candle>) {
                     } ?: "Sem dados."
                 )
             }
+            if (swingHighs.isNotEmpty() || swingLows.isNotEmpty()) {
+                item {
+                    Text("Swing Points", fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                }
+                item {
+                    Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+                        swingHighs.takeLast(5).reversed().forEach { swing ->
+                            Text(
+                                "Swing High #${swing.index} • ${formatPrice("EUR/USD", swing.price)}",
+                                color = Green, fontSize = 12.sp
+                            )
+                        }
+                        swingLows.takeLast(5).reversed().forEach { swing ->
+                            Text(
+                                "Swing Low #${swing.index} • ${formatPrice("EUR/USD", swing.price)}",
+                                color = Red, fontSize = 12.sp
+                            )
+                        }
+                    }
+                }
+            }
+            if (fvgs.isNotEmpty()) {
+                item {
+                    Text("Fair Value Gaps (últimas 5)", fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                }
+                item {
+                    Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+                        last5Fvg.forEach { fvg ->
+                            val status = if (fvg.mitigatedIndex != null) "Mitigada" else "Ativa"
+                            Text(
+                                "${fvg.direction.name} • Top ${formatPrice("EUR/USD", fvg.top)} / Bottom ${formatPrice("EUR/USD", fvg.bottom)}\nEstado: $status",
+                                fontSize = 12.sp,
+                                color = if (fvg.mitigatedIndex == null) Muted else Green
+                            )
+                        }
+                    }
+                }
+            }
+            if (lastBosChoch != null) {
+                item {
+                    Text("Estrutura (BOS / CHOCH)", fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                }
+                item {
+                    InfoCard(
+                        title = "Último evento • ${lastBosChoch.type.name}",
+                        body = "Direção: ${lastBosChoch.direction.name}\nNível quebrado: ${formatPrice("EUR/USD", lastBosChoch.brokenLevel)}"
+                    )
+                }
+            }
             item {
                 Text("Gráfico do histórico", fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
                 CandleChart(candles, Modifier.fillMaxWidth().height(210.dp))
             }
             item {
                 InfoCard(
-                    title = "Limite desta versão",
-                    body = "Esta área apresenta estatísticas descritivas. Ainda não calcula sinais SMC/ICT, previsões, backtests ou recomendações de compra e venda."
+                    title = "SMC experimental",
+                    body = "Confirmação manual necessária. Não é sinal de trading. Dados DEMO não são cotações reais."
                 )
             }
         }
