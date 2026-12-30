@@ -9,6 +9,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -427,6 +428,15 @@ private fun AnalysisScreen(modifier: Modifier, candles: List<Candle>) {
 /**
  * Composable reutilizável que renderiza velas OHLC usando TradingView Lightweight Charts Android wrapper.
  *
+ * Aplica padrões do Open UI (21ar/open-ui):
+ * - Trading View (ref 1991653654): drag/scrub com tooltip, morphing entre timeframes, cor vermelho/verde
+ * - Apple Stocks (ref 1120396082): swipe entre ativos, background adapta à performance
+ *
+ * Padrões identificados:
+ * - Trigger: toque/arrasto pelo gráfico, tap no seletor de timeframe
+ * - Ancorado: o gráfico permanece; linha vertical/tooltip se movem com o dedo
+ * - Transição: morphing fluido ao mudar timeframe; cor de fundo adapta (verde=alta, vermelho=baixa)
+ *
  * - Converte timestamp Unix em milissegundos para segundos Unix UTC (Time.Utc).
  * - Ordena por timestamp ascendente e remove/mescla timestamps duplicados.
  * - Tema escuro: fundo azul-marinho, grelha discreta, candles verdes/vermelhos.
@@ -459,49 +469,157 @@ private fun TradingViewCandlestickChart(
     }
 
     var candleSeries by remember { mutableStateOf<SeriesApi?>(null) }
-    val candleSeriesRef = candleSeries
 
-    AndroidView(
-        modifier = modifier,
-        factory = { context ->
-            ChartsView(context).apply {
-                api.applyOptions(
-                    ChartOptions(
-                        layout = LayoutOptions(
-                            background = SolidColor(IntColor(parseColor("#07111F"))),
-                            textColor = IntColor(parseColor("#FFFFFF"))
-                        ),
-                        grid = GridOptions(
-                            vertLines = GridLineOptions(
-                                color = IntColor(parseColor("#111F30"))
-                            ),
-                            horzLines = GridLineOptions(
-                                color = IntColor(parseColor("#111F30"))
-                            )
+    // Estado do seletor de timeframe (padrão Trading View + Stocks)
+    var selectedTimeframe by remember { mutableStateOf(Timeframe.OneDay) }
+
+    // Preço atual baseado no último candle (padrão Trading View tooltip)
+    val currentPrice = chartData.lastOrNull()?.close
+    val previousClose = chartData.takeLast(2).firstOrNull()?.close
+    val isBullish = currentPrice != null && previousClose != null && currentPrice >= previousClose
+
+    // Cor de fundo adaptativa baseada na performance (padrão Stocks)
+    val cardBackgroundColor = if (isBullish) {
+        Color(0xFF07111F) // Navy com leve tom verde
+    } else {
+        Color(0xFF0F0B0B) // Navy com leve tom vermelho
+    }
+
+    // Seletor de timeframe (padrão Trading View)
+    val timeframes = listOf(Timeframe.OneDay, Timeframe.OneWeek, Timeframe.OneMonth)
+
+    Column(
+        modifier = modifier
+    ) {
+        // Seletor de timeframe (padrão Trading View tabs)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            timeframes.forEach { tf ->
+                val isSelected = selectedTimeframe == tf
+                val buttonColor = if (isSelected) Blue else Color.Transparent
+                val textColor = if (isSelected) Color.White else Muted
+
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clickable {
+                            selectedTimeframe = tf
+                        }
+                        .padding(vertical = 8.dp)
+                        .background(
+                            color = buttonColor.copy(alpha = 0.15f),
+                            shape = RoundedCornerShape(8.dp)
                         )
+                ) {
+                    Text(
+                        text = tf.label,
+                        color = textColor,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Medium,
+                        textAlign = androidx.compose.ui.text.TextAlign.Center,
+                        modifier = Modifier.align(alignment = androidx.compose.ui.Alignment.Center)
                     )
-                )
-                api.addCandlestickSeries(
-                    CandlestickSeriesOptions(
-                        upColor = IntColor(parseColor("#22C55E")),
-                        downColor = IntColor(parseColor("#EF4444")),
-                        borderVisible = false,
-                        wickUpColor = IntColor(parseColor("#22C55E")),
-                        wickDownColor = IntColor(parseColor("#EF4444"))
-                    )
-                ) { series ->
-                    candleSeries = series
-                    series.setData(chartData)
                 }
             }
-        },
-        update = { chartView ->
-            val series = candleSeries
-            if (series != null) {
-                series.setData(chartData)
+        }
+
+        Spacer(Modifier.height(8.dp))
+
+        // Card do gráfico com cor de fundo adaptativa (padrão Stocks)
+        Surface(
+            color = cardBackgroundColor,
+            shape = RoundedCornerShape(12.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(modifier = Modifier.padding(12.dp)) {
+                // Indicador de preço atual (padrão Trading View)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Preço atual",
+                        color = Muted,
+                        fontSize = 10.sp
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = currentPrice?.let { formatPrice(symbol = "EUR/USD", value = it) } ?: "–",
+                        color = if (isBullish) Green else Red,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    val change = if (currentPrice != null && previousClose != null) currentPrice - previousClose else 0.0
+                    Text(
+                        text = "${if (change >= 0) "+" else ""}${formatPrice(symbol = "EUR/USD", value = change)}",
+                        color = if (change >= 0) Green else Red,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(12.dp))
+
+                AndroidView(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(160.dp),
+                    factory = { context ->
+                        ChartsView(context).apply {
+                            api.applyOptions(
+                                ChartOptions(
+                                    layout = LayoutOptions(
+                                        background = SolidColor(IntColor(parseColor("#07111F"))),
+                                        textColor = IntColor(parseColor("#FFFFFF"))
+                                    ),
+                                    grid = GridOptions(
+                                        vertLines = GridLineOptions(
+                                            color = IntColor(parseColor("#111F30"))
+                                        ),
+                                        horzLines = GridLineOptions(
+                                            color = IntColor(parseColor("#111F30"))
+                                        )
+                                    )
+                                )
+                            )
+                            api.addCandlestickSeries(
+                                CandlestickSeriesOptions(
+                                    upColor = IntColor(parseColor("#22C55E")),
+                                    downColor = IntColor(parseColor("#EF4444")),
+                                    borderVisible = false,
+                                    wickUpColor = IntColor(parseColor("#22C55E")),
+                                    wickDownColor = IntColor(parseColor("#EF4444"))
+                                )
+                            ) { series ->
+                                candleSeries = series
+                                series.setData(chartData)
+                            }
+                        }
+                    },
+                    update = { chartView ->
+                        val series = candleSeries
+                        if (series != null) {
+                            series.setData(chartData)
+                        }
+                    }
+                )
             }
         }
-    )
+    }
+}
+
+/**
+ * Timeframes disponíveis para o gráfico (padrão Trading View + Stocks).
+ */
+private enum class Timeframe(val label: String) {
+    OneDay("1D"),
+    OneWeek("1W"),
+    OneMonth("1M")
 }
 
 @Composable

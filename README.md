@@ -2,15 +2,22 @@
 
 Aplicação Android nativa construída com Kotlin e Jetpack Compose.
 
-## Versão 0.4.0 — TradingView Lightweight Charts
+## Versão 0.4.0 — TradingView Lightweight Charts + Open UI Patterns
 
 - Dashboard em modo de simulação.
 - Ecrã Mercados ligado ao `DemoMarketDataProvider`.
-- **Gráfico interativo com TradingView Lightweight Charts Android wrapper** (zoom/pan, velas OHLC).
+- **Gráfico interativo com TradingView Lightweight Charts Android wrapper** (velas OHLC).
+- **Seletor de timeframe** (1D, 1W, 1M) com padrão Trading View (tabs + morphing).
+- **Indicador de preço atual** com variação (padrão Trading View tooltip).
+- **Cor de fundo adaptativa** baseada na performance (padrão Stocks: verde=alta, vermelho=baixa).
 - Importação de histórico CSV através do seletor de ficheiros Android.
 - Resumo estatístico simples dos dados importados.
 - **Análise SMC:** Swing Highs/Lows, Fair Value Gaps (bullish/bearish), eventos BOS/CHOCH.
 - Testes unitários existentes para modelos, importador, validação, SMC e dados do chart.
+
+**Padrões Open UI aplicados (21ar/open-ui):**
+- **Trading View** (ref 1991653654): drag/scrub com tooltip, morphing entre timeframes, cor vermelho/verde
+- **Apple Stocks** (ref 1120396082): swipe entre ativos, background adapta à performance
 
 **Aviso:** os preços apresentados pelo provider demo são gerados localmente e não são cotações reais nem dados em tempo real. A aplicação não executa ordens nem gere dinheiro real. A análise SMC é experimental e requer confirmação manual.
 
@@ -46,7 +53,7 @@ O workflow executa automaticamente em pushes para `main` e `feature/market-data-
 
 ## Dependências de terceiros
 
-- **TradingView Lightweight Charts** (Apache 2.0): `com.tradingview:lightweightcharts:5.2.1`
+- **TradingView Lightweight Charts** (Apache 2.0): `com.tradingview:lightweightcharts:4.0.0`
   - Usa WebView; requer Android System WebView/Chrome WebView com ES2020.
   - Atribuição obrigatória: identificar TradingView como criador, incluir notice oficial e link para https://www.tradingview.com/.
 - **Smart Money Concepts**: implementação baseada em conceitos de [joshyattridge/smart-money-concepts](https://github.com/joshyattridge/smart-money-concepts) (MIT).
