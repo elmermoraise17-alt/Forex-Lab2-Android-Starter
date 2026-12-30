@@ -36,7 +36,7 @@ android {
 }
 
 dependencies {
-    val composeBom = platform("androidx.compose:compose-bom:2024.12.01")
+    val composeBom = platform("androidx.compose:compose-bom:2024.11.10")
     implementation(composeBom)
     androidTestImplementation(composeBom)
 
