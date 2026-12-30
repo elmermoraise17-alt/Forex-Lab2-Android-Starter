@@ -27,6 +27,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -39,6 +40,17 @@ import com.forexlab.marketdata.csv.CsvImportResult
 import com.forexlab.marketdata.csv.CsvMarketDataImporter
 import com.forexlab.marketdata.model.Candle
 import com.forexlab.marketdata.provider.DemoMarketDataProvider
+import com.tradingview.lightweightcharts.api.chart.models.color.IntColor
+import com.tradingview.lightweightcharts.api.chart.models.color.surface.SolidColor
+import com.tradingview.lightweightcharts.api.options.models.ChartOptions
+import com.tradingview.lightweightcharts.api.options.models.CandlestickSeriesOptions
+import com.tradingview.lightweightcharts.api.options.models.GridLineOptions
+import com.tradingview.lightweightcharts.api.options.models.GridOptions
+import com.tradingview.lightweightcharts.api.options.models.LayoutOptions
+import com.tradingview.lightweightcharts.api.series.interfaces.SeriesApi
+import com.tradingview.lightweightcharts.api.series.models.CandlestickData
+import com.tradingview.lightweightcharts.api.series.models.Time
+import com.tradingview.lightweightcharts.view.ChartsView
 import java.util.Locale
 
 private val Navy = Color(0xFF07111F)
@@ -308,7 +320,6 @@ private fun AnalysisScreen(modifier: Modifier, candles: List<Candle>) {
     val lastBosChoch = structureEvents.lastOrNull()
     val last5Fvg = fvgs.takeLast(5).reversed()
 
-    // Obter símbolo real da última vela, ou padrão EUR/USD
     val symbol = latest?.symbol ?: "EUR/USD"
 
     LazyColumn(
@@ -327,7 +338,6 @@ private fun AnalysisScreen(modifier: Modifier, candles: List<Candle>) {
                 )
             }
         } else {
-            // Grid de duas linhas para evitar compressão em ecrãs estreitos
             item {
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     MetricCard("Velas", candles.size.toString(), "Registos", Modifier.weight(1f))
@@ -420,8 +430,6 @@ private fun AnalysisScreen(modifier: Modifier, candles: List<Candle>) {
  * - Converte timestamp Unix em milissegundos para segundos Unix UTC (Time.Utc).
  * - Ordena por timestamp ascendente e remove/mescla timestamps duplicados.
  * - Tema escuro: fundo azul-marinho, grelha discreta, candles verdes/vermelhos.
- * - Evita criar WebViews duplicadas em recomposições (usa remember + key).
- * - Configura listener de erros do wrapper.
  * - Mantém Canvas como fallback quando não há dados.
  *
  * Nota: a API do wrapper usa Float para preços e Time.Utc para tempo (segundos Unix UTC).
@@ -433,17 +441,14 @@ private fun TradingViewCandlestickChart(
 ) {
     val context = LocalContext.current
 
-    // Preparar dados: ordenar, remover duplicados, converter timestamp ms -> segundos UTC
     val chartData = remember(candles) {
         if (candles.isEmpty()) emptyList() else {
             candles
                 .sortedBy { it.timestamp }
                 .distinctBy { it.timestamp }
                 .map { candle ->
-                    com.tradingview.lightweightcharts.api.series.models.CandlestickData(
-                        time = com.tradingview.lightweightcharts.api.series.models.Time.Utc(
-                            candle.timestamp / 1000L
-                        ),
+                    CandlestickData(
+                        time = Time.Utc(candle.timestamp / 1000L),
                         open = candle.open.toFloat(),
                         high = candle.high.toFloat(),
                         low = candle.low.toFloat(),
@@ -453,58 +458,47 @@ private fun TradingViewCandlestickChart(
         }
     }
 
-    // Referência mutável para a série de candlestick (criada de forma assíncrona via callback)
-    var candleSeries by remember { mutableStateOf<com.tradingview.lightweightcharts.api.interfaces.SeriesApi?>(null) }
+    var candleSeries by remember { mutableStateOf<SeriesApi?>(null) }
 
     AndroidView(
         modifier = modifier,
         factory = { context ->
-            com.tradingview.lightweightcharts.view.ChartsView(context).apply {
-                // Configurar tema escuro
+            ChartsView(context).apply {
                 api.applyOptions(
-                    com.tradingview.lightweightcharts.api.options.models.ChartOptions(
-                        layout = com.tradingview.lightweightcharts.api.options.models.layoutOptions {
-                            background = com.tradingview.lightweightcharts.api.chart.models.color.surface.SolidColor(
-                                "#07111F".toIntColor()
+                    ChartOptions(
+                        layout = LayoutOptions(
+                            background = SolidColor(IntColor(parseColor("#07111F"))),
+                            textColor = IntColor(parseColor("#FFFFFF"))
+                        ),
+                        grid = GridOptions(
+                            vertLines = GridLineOptions(
+                                color = IntColor(parseColor("#111F30"))
+                            ),
+                            horzLines = GridLineOptions(
+                                color = IntColor(parseColor("#111F30"))
                             )
-                            textColor = composeColorToTradingView(Color.White)
-                        },
-                        grid = com.tradingview.lightweightcharts.api.options.models.gridOptions {
-                            vertLines = com.tradingview.lightweightcharts.api.options.models.gridLineOptions {
-                                color = intColorWithAlpha("#111F30".toIntColor(), 0.3f)
-                            }
-                            horzLines = com.tradingview.lightweightcharts.api.options.models.gridLineOptions {
-                                color = intColorWithAlpha("#111F30".toIntColor(), 0.3f)
-                            }
-                        }
+                        )
                     )
                 )
-                // Criar série de candlestick (assíncrono via callback)
                 api.addCandlestickSeries(
-                    com.tradingview.lightweightcharts.api.options.models.candlestickSeriesOptions {
-                        upColor = "#22C55E".toIntColor()
-                        downColor = "#EF4444".toIntColor()
-                        borderVisible = false
-                        wickUpColor = "#22C55E".toIntColor()
-                        wickDownColor = "#EF4444".toIntColor()
-                    }
+                    CandlestickSeriesOptions(
+                        upColor = IntColor(parseColor("#22C55E")),
+                        downColor = IntColor(parseColor("#EF4444")),
+                        borderVisible = false,
+                        wickUpColor = IntColor(parseColor("#22C55E")),
+                        wickDownColor = IntColor(parseColor("#EF4444"))
+                    )
                 ) { series ->
                     candleSeries = series
                     series.setData(chartData)
                 }
-                // Listener de erros do wrapper
-                setOnErrorListener { error ->
-                    // Erro do wrapper - lidar silenciosamente para não crashar
-                }
             }
         },
         update = { chartView ->
-            // Atualizar dados da série existente em vez de recriar WebView
             if (candleSeries != null) {
                 candleSeries!!.setData(chartData)
             }
-        },
-        key = chartData.size
+        }
     )
 }
 
@@ -610,19 +604,13 @@ private fun formatPrice(symbol: String, value: Double): String {
 }
 
 /**
- * Converte androidx.compose.ui.graphics.Color para IntColor do TradingView.
+ * Converte string hex "#RRGGBB" ou "#AARRGGBB" para Int color Android.
  */
-private fun composeColorToTradingView(color: Color): com.tradingview.lightweightcharts.api.chart.models.color.IntColor {
-    val int = color.toArgb().toInt()
-    return com.tradingview.lightweightcharts.api.chart.models.color.IntColor(int)
-}
-
-/**
- * Aplica alpha a um IntColor, retornando um novo IntColor com o alpha ajustado.
- */
-private fun intColorWithAlpha(color: com.tradingview.lightweightcharts.api.chart.models.color.IntColor, alpha: Float): com.tradingview.lightweightcharts.api.chart.models.color.IntColor {
-    val int = color.value
-    val a = (alpha * 255).toInt() shl 24
-    val rgb = int and 0x00FFFFFF
-    return com.tradingview.lightweightcharts.api.chart.models.color.IntColor(a or rgb)
+private fun parseColor(hex: String): Int {
+    val colorHex = hex.removePrefix("#")
+    return when (colorHex.length) {
+        6 -> 0xFF000000 or colorHex.toInt(16)
+        8 -> colorHex.toInt(16)
+        else -> throw IllegalArgumentException("Invalid color hex: $hex")
+    }
 }
