@@ -611,7 +611,7 @@ private fun formatPrice(symbol: String, value: Double): String {
 private fun parseColor(hex: String): Int {
     val colorHex = hex.removePrefix("#")
     return when (colorHex.length) {
-        6 -> 0xFF000000 or colorHex.toInt(16)
+        6 -> (0xFF000000.toInt() or colorHex.toInt(16))
         8 -> colorHex.toInt(16)
         else -> throw IllegalArgumentException("Invalid color hex: $hex")
     }
