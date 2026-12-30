@@ -1,9 +1,9 @@
 pluginManagement {
     repositories { google(); mavenCentral(); gradlePluginPortal() }
     plugins {
-        id("com.android.application") version "8.9.0"
-        id("org.jetbrains.kotlin.android") version "2.2.10"
-        id("org.jetbrains.kotlin.plugin.compose") version "2.2.10"
+        id("com.android.application") version "8.7.3"
+        id("org.jetbrains.kotlin.android") version "1.9.22"
+        id("org.jetbrains.kotlin.plugin.compose") version "1.9.22"
     }
 }
 dependencyResolutionManagement {
