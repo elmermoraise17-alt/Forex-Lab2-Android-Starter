@@ -24,7 +24,7 @@ class OhlcValidator {
         return candles.mapIndexed { index, candle ->
             val result = validate(candle)
             if (index > 0 && candle.timestamp < candles[index - 1].timestamp) {
-                OhlcValidationResult(false, result.errors + listOf("Fora de ordem cronologica"))
+                OhlcValidationResult(false, result.errors + listOf("Fora de ordem cronológica"))
             } else {
                 result
             }
