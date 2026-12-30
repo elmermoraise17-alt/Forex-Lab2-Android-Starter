@@ -6,6 +6,6 @@ import org.junit.Test
 class ExampleUnitTest {
     @Test
     fun appVersionStartsAtOne() {
-        assertEquals("0.1.0", BuildConfig.VERSION_NAME)
+        assertEquals("0.2.0", BuildConfig.VERSION_NAME)
     }
 }
