@@ -471,10 +471,10 @@ private fun TradingViewCandlestickChart(
                         },
                         grid = com.tradingview.lightweightcharts.api.options.models.gridOptions {
                             vertLines = com.tradingview.lightweightcharts.api.options.models.gridLineOptions {
-                                color = "#111F30".toIntColor().copy(alpha = 0.3f)
+                                color = intColorWithAlpha("#111F30".toIntColor(), 0.3f)
                             }
                             horzLines = com.tradingview.lightweightcharts.api.options.models.gridLineOptions {
-                                color = "#111F30".toIntColor().copy(alpha = 0.3f)
+                                color = intColorWithAlpha("#111F30".toIntColor(), 0.3f)
                             }
                         }
                     )
@@ -615,4 +615,14 @@ private fun formatPrice(symbol: String, value: Double): String {
 private fun composeColorToTradingView(color: Color): com.tradingview.lightweightcharts.api.chart.models.color.IntColor {
     val int = color.toArgb().toInt()
     return com.tradingview.lightweightcharts.api.chart.models.color.IntColor(int)
+}
+
+/**
+ * Aplica alpha a um IntColor, retornando um novo IntColor com o alpha ajustado.
+ */
+private fun intColorWithAlpha(color: com.tradingview.lightweightcharts.api.chart.models.color.IntColor, alpha: Float): com.tradingview.lightweightcharts.api.chart.models.color.IntColor {
+    val int = color.value
+    val a = (alpha * 255).toInt() shl 24
+    val rgb = int and 0x00FFFFFF
+    return com.tradingview.lightweightcharts.api.chart.models.color.IntColor(a or rgb)
 }
