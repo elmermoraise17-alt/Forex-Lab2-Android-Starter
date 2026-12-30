@@ -417,13 +417,14 @@ private fun AnalysisScreen(modifier: Modifier, candles: List<Candle>) {
 /**
  * Composable reutilizável que renderiza velas OHLC usando TradingView Lightweight Charts Android wrapper.
  *
- * - Converte timestamp Unix em milissegundos para segundos Unix UTC.
+ * - Converte timestamp Unix em milissegundos para segundos Unix UTC (Time.Utc).
  * - Ordena por timestamp ascendente e remove/mescla timestamps duplicados.
  * - Tema escuro: fundo azul-marinho, grelha discreta, candles verdes/vermelhos.
- * - Chama fitContent após carregar dados.
  * - Evita criar WebViews duplicadas em recomposições (usa remember + key).
  * - Configura listener de erros do wrapper.
  * - Mantém Canvas como fallback quando não há dados.
+ *
+ * Nota: a API do wrapper usa Float para preços e Time.Utc para tempo (segundos Unix UTC).
  */
 @Composable
 private fun TradingViewCandlestickChart(
@@ -431,7 +432,6 @@ private fun TradingViewCandlestickChart(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
-    val view = LocalView.current
 
     // Preparar dados: ordenar, remover duplicados, converter timestamp ms -> segundos UTC
     val chartData = remember(candles) {
@@ -440,80 +440,71 @@ private fun TradingViewCandlestickChart(
                 .sortedBy { it.timestamp }
                 .distinctBy { it.timestamp }
                 .map { candle ->
-                    CandlestickData(
-                        time = candle.timestamp / 1000L, // ms -> segundos UTC
-                        open = candle.open,
-                        high = candle.high,
-                        low = candle.low,
-                        close = candle.close
+                    com.tradingview.lightweightcharts.api.series.models.CandlestickData(
+                        time = com.tradingview.lightweightcharts.api.series.models.Time.Utc(
+                            candle.timestamp / 1000L
+                        ),
+                        open = candle.open.toFloat(),
+                        high = candle.high.toFloat(),
+                        low = candle.low.toFloat(),
+                        close = candle.close.toFloat()
                     )
                 }
         }
     }
 
+    // Referência mutável para a série de candlestick (criada de forma assíncrona via callback)
+    var candleSeries by remember { mutableStateOf<com.tradingview.lightweightcharts.api.interfaces.SeriesApi?>(null) }
+
     AndroidView(
         modifier = modifier,
         factory = { context ->
-            com.tradingview.lightweightcharts.ChartsView(context).apply {
+            com.tradingview.lightweightcharts.view.ChartsView(context).apply {
                 // Configurar tema escuro
-                applyOptions(
-                    com.tradingview.lightweightcharts.ChartOptions(
-                        layout = com.tradingview.lightweightcharts.LayoutOptions(
-                            background = com.tradingview.lightweightcharts.Color.Fill("#07111F"),
-                            textColor = Color.White
+                api.applyOptions(
+                    com.tradingview.lightweightcharts.api.options.models.ChartOptions(
+                        layout = com.tradingview.lightweightcharts.api.options.models.LayoutOptions(
+                            background = "#07111F".toIntColor(),
+                            textColor = composeColorToTradingView(Color.White)
                         ),
-                        grid = com.tradingview.lightweightcharts.GridOptions(
-                            vertLines = com.tradingview.lightweightcharts.LineOptions(
-                                color = Color("#111F30").copy(alpha = 0.3f)
+                        grid = com.tradingview.lightweightcharts.api.options.models.GridOptions(
+                            vertLines = com.tradingview.lightweightcharts.api.options.models.LineOptions(
+                                color = "#111F30".toIntColor().copy(alpha = 0.3f)
                             ),
-                            horzLines = com.tradingview.lightweightcharts.LineOptions(
-                                color = Color("#111F30").copy(alpha = 0.3f)
+                            horzLines = com.tradingview.lightweightcharts.api.options.models.LineOptions(
+                                color = "#111F30".toIntColor().copy(alpha = 0.3f)
                             )
                         )
                     )
                 )
-                // Criar série de candlestick
-                val candleSeries = addCandlestickSeries(
-                    com.tradingview.lightweightcharts.CandlestickSeriesOptions(
-                        upColor = Color("#22C55E"),
-                        downColor = Color("#EF4444"),
-                        borderVisible = false,
-                        wickUpColor = Color("#22C55E"),
-                        wickDownColor = Color("#EF4444")
-                    )
-                )
-                // Definir dados
-                candleSeries.setData(chartData)
-                // Ajustar ao conteúdo
-                candleSeries.fitContent()
-                // Listener de erros
+                // Criar série de candlestick (assíncrono via callback)
+                api.addCandlestickSeries(
+                    com.tradingview.lightweightcharts.api.options.models.candlestickSeriesOptions {
+                        upColor = "#22C55E".toIntColor()
+                        downColor = "#EF4444".toIntColor()
+                        borderVisible = false
+                        wickUpColor = "#22C55E".toIntColor()
+                        wickDownColor = "#EF4444".toIntColor()
+                    }
+                ) { series ->
+                    candleSeries = series
+                    series.setData(chartData)
+                }
+                // Listener de erros do wrapper
                 setOnErrorListener { error ->
-                    // Erro do wrapper - logar ou lidar silenciosamente
+                    // Erro do wrapper - lidar silenciosamente para não crashar
                 }
             }
         },
         update = { chartView ->
-            // Atualizar série existente em vez de recriar WebView
-            chartView.candleSeries?.let { series ->
-                series.setData(chartData)
-                series.fitContent()
+            // Atualizar dados da série existente em vez de recriar WebView
+            if (candleSeries != null) {
+                candleSeries!!.setData(chartData)
             }
         },
         key = chartData.size
     )
 }
-
-/**
- * Dados de candlestick para o TradingView Lightweight Charts.
- * O tempo está em segundos Unix UTC.
- */
-private data class CandlestickData(
-    val time: Long,
-    val open: Double,
-    val high: Double,
-    val low: Double,
-    val close: Double
-)
 
 @Composable
 private fun QuoteCard(symbol: String, price: String, bid: String, ask: String) {
@@ -614,4 +605,12 @@ private fun formatPrice(symbol: String, value: Double): String {
         else -> 5
     }
     return String.format(Locale.US, "%.${decimals}f", value)
+}
+
+/**
+ * Converte androidx.compose.ui.graphics.Color para IntColor do TradingView.
+ */
+private fun composeColorToTradingView(color: Color): com.tradingview.lightweightcharts.api.chart.models.color.IntColor {
+    val int = color.toArgb().toInt()
+    return com.tradingview.lightweightcharts.api.chart.models.color.IntColor(int)
 }
