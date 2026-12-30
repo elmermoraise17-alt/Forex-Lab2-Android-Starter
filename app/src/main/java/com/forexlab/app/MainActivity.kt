@@ -47,7 +47,7 @@ import com.tradingview.lightweightcharts.api.options.models.CandlestickSeriesOpt
 import com.tradingview.lightweightcharts.api.options.models.GridLineOptions
 import com.tradingview.lightweightcharts.api.options.models.GridOptions
 import com.tradingview.lightweightcharts.api.options.models.LayoutOptions
-import com.tradingview.lightweightcharts.api.series.interfaces.SeriesApi
+import com.tradingview.lightweightcharts.api.interfaces.SeriesApi
 import com.tradingview.lightweightcharts.api.series.models.CandlestickData
 import com.tradingview.lightweightcharts.api.series.models.Time
 import com.tradingview.lightweightcharts.view.ChartsView
@@ -459,6 +459,7 @@ private fun TradingViewCandlestickChart(
     }
 
     var candleSeries by remember { mutableStateOf<SeriesApi?>(null) }
+    val candleSeriesRef = candleSeries
 
     AndroidView(
         modifier = modifier,
@@ -495,8 +496,9 @@ private fun TradingViewCandlestickChart(
             }
         },
         update = { chartView ->
-            if (candleSeries != null) {
-                candleSeries!!.setData(chartData)
+            val series = candleSeries
+            if (series != null) {
+                series.setData(chartData)
             }
         }
     )
