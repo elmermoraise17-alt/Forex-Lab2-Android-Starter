@@ -19,4 +19,21 @@ class CandleTest {
         assertFalse(bearish.isBullish)
     }
 
+    @Test
+    fun `high abaixo do max eh invalido`() {
+        val candle = Candle("EUR/USD", 1, 1.0860, 1.0850, 1.0840, 1.0855, 0.0)
+        assertFalse(candle.isValidOhlc())
+    }
+
+    @Test
+    fun `low acima do min eh invalido`() {
+        val candle = Candle("EUR/USD", 1, 1.0850, 1.0875, 1.0865, 1.0860, 0.0)
+        assertFalse(candle.isValidOhlc())
+    }
+
+    @Test
+    fun `preco negativo eh invalido`() {
+        val candle = Candle("EUR/USD", 1, -1.0850, 1.0875, 1.0840, 1.0860, 0.0)
+        assertFalse(candle.isValidOhlc())
+    }
 }
