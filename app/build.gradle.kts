@@ -33,6 +33,11 @@ android {
         compose = true
         buildConfig = true
     }
+
+    composeOptions {
+        kotlinCompilerPluginId = "org.jetbrains.kotlin.plugin.compose"
+        kotlinCompilerVersion = "2.2.10"
+    }
 }
 
 dependencies {
