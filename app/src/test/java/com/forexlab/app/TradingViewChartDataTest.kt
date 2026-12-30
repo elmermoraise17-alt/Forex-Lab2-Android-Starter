@@ -5,8 +5,8 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-private fun c(timestamp: Long, o: Double, h: Double, l: Double, close: Double) =
-    Candle("EUR/USD", timestamp, o, h, l, close)
+private fun c(timestamp: Long, o: Double, h: Double, l: Double, close: Double, volume: Double = 0.0) =
+    Candle("EUR/USD", timestamp, o, h, l, close, volume)
 
 /**
  * Teste para a preparação de dados do TradingViewCandlestickChart:
