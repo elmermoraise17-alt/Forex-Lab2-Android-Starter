@@ -28,6 +28,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.TextAlign
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -520,7 +521,7 @@ private fun TradingViewCandlestickChart(
                         color = textColor,
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Medium,
-                        textAlign = androidx.compose.ui.text.TextAlign.Center,
+                        textAlign = TextAlign.Center,
                         modifier = Modifier.align(alignment = androidx.compose.ui.Alignment.Center)
                     )
                 }
@@ -548,15 +549,15 @@ private fun TradingViewCandlestickChart(
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = currentPrice?.let { formatPrice(symbol = "EUR/USD", value = it) } ?: "–",
+                        text = currentPrice?.let { formatPrice(symbol = "EUR/USD", value = it.toDouble()) } ?: "–",
                         color = if (isBullish) Green else Red,
                         fontSize = 16.sp,
                         fontWeight = FontWeight.Bold
                     )
                     Spacer(modifier = Modifier.width(8.dp))
-                    val change = if (currentPrice != null && previousClose != null) currentPrice - previousClose else 0.0
+                    val change = if (currentPrice != null && previousClose != null) currentPrice - previousClose else 0.0f
                     Text(
-                        text = "${if (change >= 0) "+" else ""}${formatPrice(symbol = "EUR/USD", value = change)}",
+                        text = "${if (change >= 0) "+" else ""}${formatPrice(symbol = "EUR/USD", value = change.toDouble())}",
                         color = if (change >= 0) Green else Red,
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Medium
