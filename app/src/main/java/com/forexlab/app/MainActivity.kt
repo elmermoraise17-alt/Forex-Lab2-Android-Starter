@@ -1,11 +1,16 @@
 package com.forexlab.app
 
+import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Analytics
@@ -16,16 +21,24 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.forexlab.marketdata.csv.CsvImportResult
+import com.forexlab.marketdata.csv.CsvMarketDataImporter
+import com.forexlab.marketdata.model.Candle
+import com.forexlab.marketdata.provider.DemoMarketDataProvider
+import java.util.Locale
 
 private val Navy = Color(0xFF07111F)
 private val Panel = Color(0xFF111F30)
 private val Blue = Color(0xFF3B82F6)
 private val Muted = Color(0xFF91A4B8)
 private val Green = Color(0xFF22C55E)
+private val Red = Color(0xFFEF4444)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -37,20 +50,52 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun ForexLabApp() {
     var selected by remember { mutableIntStateOf(0) }
+    var importedCandles by remember { mutableStateOf<List<Candle>>(emptyList()) }
+    var importStatus by remember { mutableStateOf("Nenhum ficheiro importado") }
+    val provider = remember { DemoMarketDataProvider(seed = 42L) }
+
     MaterialTheme(
         colorScheme = darkColorScheme(
-            background = Navy, surface = Panel, primary = Blue,
-            onBackground = Color.White, onSurface = Color.White
+            background = Navy,
+            surface = Panel,
+            primary = Blue,
+            onBackground = Color.White,
+            onSurface = Color.White
         )
     ) {
+        val context = androidx.compose.ui.platform.LocalContext.current
+        val filePicker = rememberLauncherForActivityResult(
+            contract = ActivityResultContracts.OpenDocument()
+        ) { uri: Uri? ->
+            if (uri != null) {
+                val result = try {
+                    context.contentResolver.openInputStream(uri)?.use { stream ->
+                        CsvMarketDataImporter().importFromStream(stream, hasHeader = true)
+                    }
+                } catch (_: Exception) {
+                    null
+                }
+                if (result == null) {
+                    importStatus = "Erro ao ler o ficheiro CSV."
+                } else {
+                    importedCandles = result.candles
+                    importStatus = buildImportMessage(result)
+                }
+            }
+        }
+
         Scaffold(
             containerColor = Navy,
             bottomBar = {
                 NavigationBar(containerColor = Panel) {
-                    val items = listOf("Início", "Mercados", "Análise", "Diário")
-                    val icons = listOf(Icons.Default.Home, Icons.Default.ShowChart,
-                        Icons.Default.Analytics, Icons.Default.History)
-                    items.forEachIndexed { index, label ->
+                    val labels = listOf("Início", "Mercados", "Análise", "Diário")
+                    val icons = listOf(
+                        Icons.Default.Home,
+                        Icons.Default.ShowChart,
+                        Icons.Default.Analytics,
+                        Icons.Default.History
+                    )
+                    labels.forEachIndexed { index, label ->
                         NavigationBarItem(
                             selected = selected == index,
                             onClick = { selected = index },
@@ -62,34 +107,57 @@ fun ForexLabApp() {
             }
         ) { padding ->
             when (selected) {
-                0 -> Dashboard(Modifier.padding(padding))
-                else -> PlaceholderScreen(items = listOf("Mercados", "Análise", "Diário")[selected - 1],
-                    modifier = Modifier.padding(padding))
+                0 -> Dashboard(
+                    modifier = Modifier.padding(padding),
+                    onOpenMarkets = { selected = 1 }
+                )
+                1 -> MarketsScreen(
+                    modifier = Modifier.padding(padding),
+                    provider = provider,
+                    importedCandles = importedCandles,
+                    importStatus = importStatus,
+                    onImportCsv = { filePicker.launch(arrayOf("text/*", "application/csv", "application/vnd.ms-excel")) }
+                )
+                2 -> AnalysisScreen(
+                    modifier = Modifier.padding(padding),
+                    candles = importedCandles
+                )
+                else -> PlaceholderScreen(
+                    title = "Diário",
+                    modifier = Modifier.padding(padding)
+                )
             }
         }
     }
 }
 
+private fun buildImportMessage(result: CsvImportResult): String {
+    return if (result.errors.isEmpty()) {
+        "Importação concluída: ${result.successCount} velas válidas."
+    } else {
+        "${result.successCount} velas importadas; ${result.failureCount} linhas com erro."
+    }
+}
+
 @Composable
-private fun Dashboard(modifier: Modifier = Modifier) {
+private fun Dashboard(
+    modifier: Modifier = Modifier,
+    onOpenMarkets: () -> Unit
+) {
     LazyColumn(
         modifier = modifier.fillMaxSize().padding(horizontal = 20.dp),
         contentPadding = PaddingValues(top = 28.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(18.dp)
     ) {
         item {
-            Text("FOREX LAB", color = Muted, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+            Text("FOREX LAB 2", color = Muted, fontSize = 12.sp, fontWeight = FontWeight.Bold,
                 letterSpacing = 2.sp)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Visão geral", fontSize = 28.sp, fontWeight = FontWeight.Bold,
                     modifier = Modifier.weight(1f))
-                Surface(color = Color(0xFF123B31), shape = RoundedCornerShape(50)) {
-                    Text("MODO DEMO", color = Green, fontSize = 10.sp,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                        fontWeight = FontWeight.Bold)
-                }
+                StatusPill("SIMULAÇÃO", Green)
             }
-            Text("Treina. Testa. Aprende.", color = Muted, fontSize = 14.sp)
+            Text("Analisa. Testa. Aprende.", color = Muted, fontSize = 14.sp)
         }
         item {
             Surface(color = Panel, shape = RoundedCornerShape(20.dp)) {
@@ -110,21 +178,261 @@ private fun Dashboard(modifier: Modifier = Modifier) {
             }
         }
         item {
-            Text("Lista de observação", fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
-            MarketRow("EUR/USD", "Euro / Dólar", "Aguardando dados")
-            MarketRow("GBP/USD", "Libra / Dólar", "Aguardando dados")
-            MarketRow("XAU/USD", "Ouro / Dólar", "Aguardando dados")
-        }
-        item {
             Surface(color = Color(0xFF10243B), shape = RoundedCornerShape(16.dp)) {
                 Column(Modifier.padding(16.dp)) {
-                    Text("Próxima etapa", color = Color(0xFF93C5FD), fontWeight = FontWeight.Bold)
+                    Text("Motor de mercado", color = Color(0xFF93C5FD), fontWeight = FontWeight.Bold)
                     Spacer(Modifier.height(6.dp))
-                    Text("Ligar o motor de mercado e substituir os dados de demonstração por cotações verificadas.",
-                        color = Color.White, fontSize = 13.sp)
+                    Text(
+                        "Consulta instrumentos de demonstração ou importa o teu histórico OHLC em CSV.",
+                        color = Color.White, fontSize = 13.sp
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    Button(onClick = onOpenMarkets) {
+                        Text("Abrir mercados")
+                    }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun MarketsScreen(
+    modifier: Modifier,
+    provider: DemoMarketDataProvider,
+    importedCandles: List<Candle>,
+    importStatus: String,
+    onImportCsv: () -> Unit
+) {
+    val symbols = listOf("EUR/USD", "GBP/USD", "XAU/USD", "USD/JPY", "BTC/USD")
+    val quotes = remember { symbols.mapNotNull { provider.getLatestQuote(it) } }
+    val now = remember { System.currentTimeMillis() }
+    val demoCandles = remember {
+        provider.getCandles("EUR/USD", now - 23L * 60L * 60L * 1000L, now, 60)
+    }
+    val chartCandles = importedCandles.takeIf { it.isNotEmpty() } ?: demoCandles
+
+    LazyColumn(
+        modifier = modifier.fillMaxSize().padding(horizontal = 18.dp),
+        contentPadding = PaddingValues(top = 24.dp, bottom = 28.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        item {
+            ScreenHeading("Mercados", "Preços de demonstração e histórico importado")
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                StatusPill("DADOS DEMO", Color(0xFFF59E0B))
+                Spacer(Modifier.width(8.dp))
+                Text("Não são cotações em tempo real", color = Muted, fontSize = 11.sp)
+            }
+        }
+        item {
+            Text("Instrumentos", fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+        }
+        items(quotes) { quote ->
+            QuoteCard(
+                symbol = quote.symbol,
+                price = formatPrice(quote.symbol, quote.last),
+                bid = formatPrice(quote.symbol, quote.bid),
+                ask = formatPrice(quote.symbol, quote.ask)
+            )
+        }
+        item {
+            Surface(color = Panel, shape = RoundedCornerShape(18.dp)) {
+                Column(Modifier.fillMaxWidth().padding(16.dp)) {
+                    Text(
+                        if (importedCandles.isEmpty()) "EUR/USD • Gráfico demonstrativo" else "Gráfico • Histórico importado",
+                        fontSize = 16.sp, fontWeight = FontWeight.SemiBold
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text("${chartCandles.size} velas • OHLC", color = Muted, fontSize = 11.sp)
+                    Spacer(Modifier.height(12.dp))
+                    if (chartCandles.isNotEmpty()) {
+                        CandleChart(chartCandles, Modifier.fillMaxWidth().height(190.dp))
+                    } else {
+                        Text("Sem velas disponíveis.", color = Muted)
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        if (importedCandles.isEmpty()) "Exemplo gerado localmente para testes."
+                        else "O gráfico utiliza o histórico CSV que importaste.",
+                        color = Muted, fontSize = 11.sp
+                    )
+                }
+            }
+        }
+        item {
+            Surface(color = Panel, shape = RoundedCornerShape(18.dp)) {
+                Column(Modifier.fillMaxWidth().padding(16.dp)) {
+                    Text("Importar histórico CSV", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        "Formato: symbol,timestamp,open,high,low,close,volume. A primeira linha pode conter cabeçalhos.",
+                        color = Muted, fontSize = 12.sp
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    Button(onClick = onImportCsv, modifier = Modifier.fillMaxWidth()) {
+                        Text("Selecionar ficheiro CSV")
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Text(importStatus, color = if (importStatus.startsWith("Importação concluída")) Green else Muted,
+                        fontSize = 12.sp)
+                }
+            }
+        }
+        if (importedCandles.isNotEmpty()) {
+            item {
+                Text("Últimas velas importadas", fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+            }
+            items(importedCandles.takeLast(5).reversed()) { candle ->
+                CandleRow(candle)
+            }
+        }
+    }
+}
+
+@Composable
+private fun AnalysisScreen(modifier: Modifier, candles: List<Candle>) {
+    val latest = candles.lastOrNull()
+    val bullish = candles.count { it.isBullish }
+    val bearish = candles.size - bullish
+
+    LazyColumn(
+        modifier = modifier.fillMaxSize().padding(horizontal = 18.dp),
+        contentPadding = PaddingValues(top = 24.dp, bottom = 28.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        item {
+            ScreenHeading("Análise", "Resumo estatístico do histórico carregado")
+        }
+        if (candles.isEmpty()) {
+            item {
+                InfoCard(
+                    title = "Ainda sem histórico",
+                    body = "Vai a Mercados e importa um ficheiro CSV OHLC para começar a analisar os dados."
+                )
+            }
+        } else {
+            item {
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    MetricCard("Velas", candles.size.toString(), "Registos", Modifier.weight(1f))
+                    MetricCard("Alta / Baixa", "$bullish / $bearish", "Direção", Modifier.weight(1f))
+                }
+            }
+            item {
+                InfoCard(
+                    title = "Última vela • ${latest?.symbol ?: "-"}",
+                    body = latest?.let {
+                        "Abertura ${formatPrice(it.symbol, it.open)}  •  Fecho ${formatPrice(it.symbol, it.close)}\nMáxima ${formatPrice(it.symbol, it.high)}  •  Mínima ${formatPrice(it.symbol, it.low)}"
+                    } ?: "Sem dados."
+                )
+            }
+            item {
+                Text("Gráfico do histórico", fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                CandleChart(candles, Modifier.fillMaxWidth().height(210.dp))
+            }
+            item {
+                InfoCard(
+                    title = "Limite desta versão",
+                    body = "Esta área apresenta estatísticas descritivas. Ainda não calcula sinais SMC/ICT, previsões, backtests ou recomendações de compra e venda."
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun CandleChart(candles: List<Candle>, modifier: Modifier = Modifier) {
+    if (candles.isEmpty()) return
+    Canvas(modifier = modifier) {
+        val visible = candles.takeLast(70)
+        val minPrice = visible.minOf { it.low }
+        val maxPrice = visible.maxOf { it.high }
+        val range = (maxPrice - minPrice).takeIf { it > 0.0 } ?: 1.0
+        val slot = size.width / visible.size.coerceAtLeast(1)
+        val bodyWidth = (slot * 0.58f).coerceAtLeast(2f)
+
+        for (index in visible.indices) {
+            val candle = visible[index]
+            val x = slot * index + slot / 2f
+            fun y(price: Double): Float =
+                size.height - (((price - minPrice) / range).toFloat() * size.height)
+
+            val color = if (candle.close >= candle.open) Green else Red
+            drawLine(
+                color = color,
+                start = Offset(x, y(candle.high)),
+                end = Offset(x, y(candle.low)),
+                strokeWidth = 2f
+            )
+            val top = minOf(y(candle.open), y(candle.close))
+            val bottom = maxOf(y(candle.open), y(candle.close))
+            val bodyHeight = (bottom - top).coerceAtLeast(2f)
+            drawRect(
+                color = color,
+                topLeft = Offset(x - bodyWidth / 2f, top),
+                size = androidx.compose.ui.geometry.Size(bodyWidth, bodyHeight)
+            )
+        }
+        drawRect(
+            color = Color.White.copy(alpha = 0.12f),
+            size = size,
+            style = Stroke(width = 1.dp.toPx())
+        )
+    }
+}
+
+@Composable
+private fun QuoteCard(symbol: String, price: String, bid: String, ask: String) {
+    Surface(color = Panel, shape = RoundedCornerShape(14.dp)) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 15.dp, vertical = 13.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(symbol, fontWeight = FontWeight.SemiBold)
+                Text("Bid $bid  •  Ask $ask", color = Muted, fontSize = 11.sp)
+            }
+            Column(horizontalAlignment = Alignment.End) {
+                Text(price, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                Text("DEMO", color = Color(0xFFF59E0B), fontSize = 9.sp, fontWeight = FontWeight.Bold)
+            }
+        }
+    }
+}
+
+@Composable
+private fun CandleRow(candle: Candle) {
+    Surface(color = Panel, shape = RoundedCornerShape(12.dp)) {
+        Column(Modifier.fillMaxWidth().padding(13.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(candle.symbol, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                Text(if (candle.isBullish) "ALTA" else "BAIXA",
+                    color = if (candle.isBullish) Green else Red, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+            }
+            Spacer(Modifier.height(5.dp))
+            Text(
+                "O ${formatPrice(candle.symbol, candle.open)}  H ${formatPrice(candle.symbol, candle.high)}  L ${formatPrice(candle.symbol, candle.low)}  C ${formatPrice(candle.symbol, candle.close)}",
+                color = Muted, fontSize = 11.sp
+            )
+        }
+    }
+}
+
+@Composable
+private fun ScreenHeading(title: String, subtitle: String) {
+    Column {
+        Text("FOREX LAB 2", color = Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
+        Spacer(Modifier.height(5.dp))
+        Text(title, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+        Text(subtitle, color = Muted, fontSize = 13.sp)
+    }
+}
+
+@Composable
+private fun StatusPill(text: String, color: Color) {
+    Surface(color = color.copy(alpha = 0.14f), shape = RoundedCornerShape(50)) {
+        Text(text, color = color, fontSize = 9.sp, fontWeight = FontWeight.Bold,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp))
     }
 }
 
@@ -134,32 +442,42 @@ private fun MetricCard(title: String, value: String, foot: String, modifier: Mod
         Column(Modifier.padding(16.dp)) {
             Text(title, color = Muted, fontSize = 12.sp)
             Spacer(Modifier.height(8.dp))
-            Text(value, fontSize = 23.sp, fontWeight = FontWeight.Bold)
+            Text(value, fontSize = 21.sp, fontWeight = FontWeight.Bold)
             Text(foot, color = Muted, fontSize = 11.sp)
         }
     }
 }
 
 @Composable
-private fun MarketRow(symbol: String, name: String, status: String) {
-    Surface(color = Panel, shape = RoundedCornerShape(14.dp)) {
-        Row(Modifier.fillMaxWidth().padding(15.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(symbol, fontWeight = FontWeight.SemiBold)
-                Text(name, color = Muted, fontSize = 12.sp)
-            }
-            Text(status, color = Muted, fontSize = 11.sp)
+private fun InfoCard(title: String, body: String) {
+    Surface(color = Panel, shape = RoundedCornerShape(16.dp)) {
+        Column(Modifier.fillMaxWidth().padding(16.dp)) {
+            Text(title, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.height(7.dp))
+            Text(body, color = Muted, fontSize = 12.sp, lineHeight = 18.sp)
         }
     }
 }
 
 @Composable
-private fun PlaceholderScreen(items: String, modifier: Modifier = Modifier) {
-    Column(modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(items, fontSize = 26.sp, fontWeight = FontWeight.Bold)
+private fun PlaceholderScreen(title: String, modifier: Modifier = Modifier) {
+    Column(
+        modifier.fillMaxSize().padding(24.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text(title, fontSize = 26.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(8.dp))
-        Text("Este módulo será implementado na próxima etapa.",
-            color = Muted)
+        Text("Este módulo será implementado numa próxima etapa.", color = Muted)
     }
+}
+
+private fun formatPrice(symbol: String, value: Double): String {
+    val decimals = when (symbol) {
+        "XAU/USD" -> 2
+        "BTC/USD" -> 1
+        "USD/JPY" -> 3
+        else -> 5
+    }
+    return String.format(Locale.US, "%.${decimals}f", value)
 }

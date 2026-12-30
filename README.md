@@ -2,27 +2,43 @@
 
 Aplicação Android nativa construída com Kotlin e Jetpack Compose.
 
-## Estado atual
-- Base Android nativa.
-- Dashboard inicial em modo de demonstração.
-- Navegação inicial.
-- Workflow GitHub Actions para compilar APK e executar testes.
+## Versão 0.2.0 — Motor de mercado inicial
 
-**Importante:** os valores apresentados são dados demonstrativos. Ainda não existem cotações reais, execução de operações, backtesting ou análise por IA.
+- Dashboard em modo de simulação.
+- Ecrã Mercados ligado ao `DemoMarketDataProvider`.
+- Gráfico local de velas OHLC.
+- Importação de histórico CSV através do seletor de ficheiros Android.
+- Resumo estatístico simples dos dados importados.
+- Testes unitários existentes para modelos, importador e validação.
 
-## Compilação local
-Requisitos: JDK 17, Android SDK (API 35), Gradle 8.9.
+**Aviso:** os preços apresentados pelo provider demo são gerados localmente e não são cotações reais nem dados em tempo real. A aplicação não executa ordens nem gere dinheiro real.
+
+## Formato CSV
+
+```csv
+symbol,timestamp,open,high,low,close,volume
+EUR/USD,1735603200000,1.0400,1.0450,1.0380,1.0430,1200
+```
+
+O timestamp deve estar em milissegundos Unix. A primeira linha é tratada como cabeçalho.
+
+## Compilação e testes
+
+Requisitos: JDK 17, Android SDK API 35, Gradle 8.9.
 
 ```bash
-gradle :app:assembleDebug
-gradle :app:testDebugUnitTest
+gradle --no-daemon :app:testDebugUnitTest
+gradle --no-daemon :app:assembleDebug
 ```
 
 ## GitHub Actions
-Enviar o conteúdo deste projeto para a branch `main`. O workflow `.github/workflows/android.yml` compila e publica o APK como artefacto em cada push/execução manual.
+
+O workflow executa automaticamente em pushes para `main` e `feature/market-data-engine-v0-2`, e também pode ser iniciado manualmente. O APK Debug é publicado como artefacto.
 
 ## Identificadores
+
 - Application ID: `com.forexlab.app`
-- Versão inicial: `0.1.0`
+- Versão: `0.2.0`
+- Version code: `2`
 - Min SDK: 23
 - Target SDK: 35
