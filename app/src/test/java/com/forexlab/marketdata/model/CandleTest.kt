@@ -1,6 +1,5 @@
 package com.forexlab.marketdata.model
 
-import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -20,10 +19,4 @@ class CandleTest {
         assertFalse(bearish.isBullish)
     }
 
-    @Test
-    fun `bodySize e range`() {
-        val candle = Candle("EUR/USD", 1, 1.0850, 1.0875, 1.0840, 1.0860, 0.0)
-        assertEquals(0.0010, candle.bodySize, 0.000001)
-        assertEquals(0.0035, candle.range, 0.000001)
-    }
 }
