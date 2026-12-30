@@ -62,7 +62,7 @@ class OhlcValidator {
             val result = validate(candle)
             // Verifica ordem cronológica em relação ao candle anterior
             if (index > 0 && candle.timestamp < candles[index - 1].timestamp) {
-                val additional = result.errors + "Timestamp (${candle.timestamp}) anterior ao candle anterior (${candles[index - 1].timestamp}) - fora de ordem cronológica"
+                val additional = result.errors + listOf("Timestamp (${candle.timestamp}) anterior ao candle anterior (${candles[index - 1].timestamp}) - fora de ordem cronológica")
                 OhlcValidationResult(valid = false, errors = additional)
             } else {
                 result
